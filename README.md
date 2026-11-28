@@ -45,11 +45,11 @@ Mitgeprüft wird ausdrücklich, dass nach Gesundheitsprüfung, Login und Launch 
 
 ## Stand
 
-Schritt A, B und C des Plans: Gerüst, Launch-Prüfer, verschlüsselter `state`, Abruf der Plattform-Schlüssel
-und die Zusicherung für das Backend (`app/assertion.py`). Nach einem geprüften Launch einer Lernenden
-enthält der Weiter-Link `#lti=<Zusicherung>`; solange der Editor das Fragment noch nicht liest (Schritt D),
-führt der Link schlicht zum Editor. Das Backend prüft die Zusicherung unter `/api/play/lti-bind` und
-antwortet wie bei `/api/claim`.
+Schritt A bis D des Plans: Gerüst, Launch-Prüfer, verschlüsselter `state`, Abruf der Plattform-Schlüssel
+und die Zusicherung für das Backend (`app/assertion.py`): nach einem geprüften Launch einer Lernenden
+enthält der Weiter-Link `#lti=<Zusicherung>`, der Editor (`src/backend/lti.ts`) reicht sie ans Backend
+weiter, und `/api/play/lti-bind` antwortet wie bei `/api/claim`. Offen ist allein Schritt E: die Registrierung
+im echten Moodle und ein Probelauf mit einer Klasse.
 
 Das Format der Zusicherung ist durch zwei Prüfungen festgehalten: einen **goldenen Wert** hier und
 dessen Prüfung im Backend (`tests/test_lti_bind.py`). Wer die Form ändert, muss beide anfassen.
