@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+
+LOG = logging.getLogger("miniworlds-lti")
 
 DEFAULT_BASE_URL = "https://lti.opencoding.de"
 DEFAULT_EDITOR_URL = "https://editor.opencoding.de"
@@ -60,8 +63,10 @@ class Settings:
         for name in ("state_ttl_seconds", "clock_skew_seconds", "jwks_ttl_seconds"):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} muss größer als null sein.")
+        # Keine Plattform bedeutet „noch nicht registriert“: `/jwks` muss schon antworten, bevor Moodle die
+        # Client-Kennung vergibt. Starts werden bis zur Registrierung abgewiesen.
         if not self.platforms:
-            raise ValueError("LTI_PLATFORMS enthält keine Plattform.")
+            LOG.warning("LTI_PLATFORMS ist leer: keine Plattform registriert, alle Starts werden abgewiesen.")
         if not self.salts:
             raise ValueError(f"Kein Schuljahressalz gefunden ({SALT_PREFIX}<jahr>).")
         for url in (self.base_url, self.editor_url, self.backend_url):
