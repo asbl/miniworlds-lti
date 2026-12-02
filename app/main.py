@@ -16,7 +16,7 @@ from .config import Settings, load_settings
 from .pseudonym import binding_key
 from .keys import load_private_key, public_jwks
 from .state import open_sealed, seal
-from .verify import LEARNER, LaunchError, JwksCache, StaticKeys, verify_launch
+from .verify import LEARNER, TEACHER, JwksCache, LaunchError, verify_launch
 
 LOG = logging.getLogger("miniworlds-lti")
 
@@ -33,7 +33,9 @@ def create_app(settings: Settings | None = None, keys=None) -> FastAPI:
     app = FastAPI(title="miniworlds lti", docs_url=None, redoc_url=None)
     app.state.settings = settings
     private_key = load_private_key(settings.tool_key_pem) if settings.tool_key_pem.strip() else None
-    app.state.keys = keys or (StaticKeys(private_key.public_key()) if private_key else JwksCache(settings.jwks_ttl_seconds))
+    # Der eigene Schlüssel signiert nichts, er wird nur unter `/jwks` veröffentlicht. Geprüft wird
+    # immer gegen die Schlüssel der Plattform — auch wenn `LTI_TOOL_KEY` gesetzt ist.
+    app.state.keys = keys or JwksCache(settings.jwks_ttl_seconds)
 
     def page(title: str, body: str, status: int = 200) -> Response:
         markup = (

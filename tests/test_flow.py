@@ -2,13 +2,15 @@ from __future__ import annotations
 
 from urllib.parse import parse_qs, urlsplit
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from app.keys import public_jwks
 from app.main import create_app
-from app.verify import StaticKeys
+from app.verify import JwksCache, StaticKeys
 
-from .conftest import CLIENT_ID, DEPLOYMENT, ISSUER, TARGET, mint_token
+from .conftest import CLIENT_ID, DEPLOYMENT, ISSUER, TARGET, TEACHER_ROLE, mint_token
 
 
 @pytest.fixture
@@ -66,6 +68,40 @@ def test_durchlauf_einer_schuelerin(client, platform_key):
     assert answer.status_code == 302
     assert answer.headers["location"].startswith("https://editor.opencoding.de/#lti=")
     assert "no-referrer" in answer.headers["referrer-policy"]
+
+
+def test_produktivpfad_holt_die_schluessel_der_plattform(settings, platform_key, monkeypatch):
+    """Ohne `keys`-Argument prüft der Dienst gegen die Schlüssel der Plattform, nicht gegen den eigenen.
+
+    Mit gesetztem `LTI_TOOL_KEY` (im Betrieb immer der Fall, sonst bleibt `/jwks` leer) darf daraus
+    kein fester Schlüssel werden — sonst antwortet jeder echte Launch mit `401`.
+    """
+    geholt: list[str] = []
+
+    async def hole_schluessel(self, platform):
+        geholt.append(platform.jwks_url)
+        return httpx.Response(200, json=public_jwks(platform_key, "plattform-1"))
+
+    monkeypatch.setattr(JwksCache, "_fetch", hole_schluessel)
+    app = create_app(settings)
+    assert isinstance(app.state.keys, JwksCache)
+    client = TestClient(app)
+
+    query = parse_qs(urlsplit(login(client).headers["location"]).query)
+    token = mint_token(platform_key, nonce=query["nonce"][0])
+    answer = start(client, platform_key, token, query["state"][0])
+    assert answer.status_code == 302
+    assert answer.headers["location"].startswith("https://editor.opencoding.de/#lti=")
+    assert geholt == [settings.platform(ISSUER).jwks_url]
+
+
+def test_lehrkraft_bekommt_den_weg_in_den_lehrerbereich(client, platform_key, settings):
+    query = parse_qs(urlsplit(login(client).headers["location"]).query)
+    token = mint_token(platform_key, nonce=query["nonce"][0], roles=[TEACHER_ROLE])
+    answer = start(client, platform_key, token, query["state"][0])
+    assert answer.status_code == 200
+    assert f"{settings.backend_url}/teacher" in answer.text
+    assert "#lti=" not in answer.text
 
 
 def test_ohne_link_wird_abgewiesen_statt_in_den_editor_zu_leiten(client, platform_key):
