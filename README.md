@@ -186,7 +186,11 @@ möglicherweise das eines anderen Kindes.
 - **Backups:** Der Dienst hat nichts zu sichern. Zu sichern sind Tool-Key, State-Key,
   Bridging-Secret, Salz und die Backend-Daten.
 - **Logs:** Der Dienst loggt nur Fehlerklasse und `iss`, keine Namen, E-Mails oder `sub`.
-  Uvicorn-Zugriffslogs sind im Image abgeschaltet.
+  Uvicorn-Zugriffslogs sind im Image abgeschaltet. `compose.yml` begrenzt die Docker-Logs auf
+  3 × 10 MB.
+- **nginx:** Der LTI-Vhost sollte `access_log off;` setzen. Sonst protokolliert der Host IP,
+  User-Agent und die Request-URL von `/lti/login` — dort stehen `login_hint` und der
+  verschlüsselte `state`. Der Dienst selbst sieht diese Logs nicht.
 
 ## Prüfen
 
