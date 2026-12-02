@@ -57,6 +57,13 @@ def test_platzhalter_salz_wird_abgelehnt(tmp_path):
         load_settings(env(tmp_path, **{f"LTI_SALT_{year}": "BITTE_ERSETZEN"}))
 
 
+def test_salz_des_laufenden_jahres_fehlt_verhindert_den_start(tmp_path):
+    """Am 31.07. wechselt das Schuljahr: ohne neues Salz darf der Dienst nicht starten."""
+    year = Settings().school_year()
+    with pytest.raises(ValueError, match=f"LTI_SALT_{year}"):
+        load_settings(env(tmp_path, **{f"LTI_SALT_{year}": "", f"LTI_SALT_{year - 1}": "salz-vorjahr"}))
+
+
 def test_kaputtes_plattform_json_nennt_den_grund(tmp_path):
     with pytest.raises(ValueError, match="LTI_PLATFORMS"):
         load_settings(env(tmp_path, LTI_PLATFORMS="{kein json"))

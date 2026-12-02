@@ -61,6 +61,8 @@ das ist für Docker Secrets und mehrzeilige PEM-Schlüssel gedacht.
 | `LTI_SALT_<jahr>` | Salz je Schuljahr; das Schuljahr wechselt am 31.07. |
 | `LTI_BRIDGE_SECRET` / `LTI_BRIDGE_SECRET_FILE` | gemeinsamer Schlüssel mit dem Backend (nur diese beiden) |
 | `LTI_STATE_TTL_SECONDS` | Vorgabe 300 |
+| `LTI_CLOCK_SKEW_SECONDS` | Uhrentoleranz beim Prüfen des Tokens, Vorgabe 60 |
+| `LTI_JWKS_TTL_SECONDS` | wie lange die Schlüssel der Plattform im Speicher bleiben, Vorgabe 600 |
 
 `LTI_TOOL_KEY` und `LTI_BRIDGE_SECRET` dürfen fehlen, damit `/health` und `/jwks` schon vor der
 Registrierung erreichbar sind. Ohne Schlüssel bleibt `/jwks` leer; ohne Bridging-Secret werden
@@ -182,7 +184,15 @@ möglicherweise das eines anderen Kindes.
   Code erreichbar.
 - **Bridging-Secret:** nur im LTI-Dienst und im Backend. Rotation außerhalb des Unterrichts;
   laufende Zusicherungen (60 s) schlagen kurz fehl.
-- **NTP:** `state` und Zusicherung haben kurze Fristen, die Uhren müssen synchron sein.
+- **NTP:** `state` und Zusicherung haben kurze Fristen, die Uhren müssen synchron sein. Die Toleranz
+  beim Prüfen des Tokens ist bewusst klein (`LTI_CLOCK_SKEW_SECONDS`, Vorgabe 60), damit ein
+  abgelaufenes Token nicht minutenlang weiter gilt.
+- **Replay:** Der Dienst merkt sich keinen `state`, also lässt sich ein abgefangenes Paar aus
+  `id_token` und `state` bis zum Ablauf des `state` ein zweites Mal einlösen
+  (`LTI_STATE_TTL_SECONDS`, Vorgabe 300, plus Uhrentoleranz). Das Paar überträgt sich nur im
+  POST-Rumpf von Moodle, steht in keinem Log und ist an Kurs und Pseudonym gebunden — wer es
+  abfängt, kommt an genau dieses eine Projekt. Ein kleineres `LTI_STATE_TTL_SECONDS` verkleinert
+  das Fenster auf Kosten der Zeit, die eine Anmeldung in Moodle dauern darf.
 - **Backups:** Der Dienst hat nichts zu sichern. Zu sichern sind Tool-Key, State-Key,
   Bridging-Secret, Salz und die Backend-Daten.
 - **Logs:** Der Dienst loggt nur Fehlerklasse und `iss`, keine Namen, E-Mails oder `sub`.
@@ -198,8 +208,12 @@ Mitgeprüft wird unter anderem:
 
 - nach Gesundheitsprüfung, Login und Launch entsteht **keine Datei**;
 - der Lernenden-Launch ist ein `302` mit Zusicherung im Fragment;
+- der Launch prüft gegen die Schlüssel der **Plattform**, auch wenn `LTI_TOOL_KEY` gesetzt ist;
+- eine Lehrkraft bekommt den Weg in den Lehrerbereich, keine Zusicherung;
 - ein fehlender `link` führt zu einer Fehlerseite, nicht in den Editor;
 - ein fehlendes Bridging-Secret führt zu `503`;
+- ein fehlendes Schuljahressalz verhindert den Start und im Betrieb eine Fehlerseite statt `500`;
+- ein gerade abgelaufenes Token wird abgelehnt (kleine Uhrentoleranz);
 - Schlüssel, State-Key und Secret lassen sich aus Dateien lesen;
 - Plattformen lassen sich aus einer JSON-Datei lesen.
 

@@ -121,6 +121,15 @@ def test_ohne_bridge_secret_wird_abgewiesen(client, platform_key, settings):
     assert "nicht eingerichtet" in answer.text
 
 
+def test_ohne_salz_des_jahres_kommt_eine_seite_statt_eines_500(client, platform_key, settings):
+    settings.salts = {2020: "veraltet"}
+    query = parse_qs(urlsplit(login(client).headers["location"]).query)
+    token = mint_token(platform_key, nonce=query["nonce"][0])
+    answer = start(client, platform_key, token, query["state"][0])
+    assert answer.status_code == 503
+    assert "Schuljahr" in answer.text
+
+
 def test_zustand_zweimal_wird_abgelehnt(client, platform_key):
     query = parse_qs(urlsplit(login(client).headers["location"]).query)
     token = mint_token(platform_key, nonce="falsche-nonce")

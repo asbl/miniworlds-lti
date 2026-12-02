@@ -164,5 +164,6 @@ def _refused(page, failure: LaunchError) -> Response:
         "missing_link": "In dieser Moodle-Aktivität fehlt der benutzerdefinierte Parameter link=<Projektcode>. Bitte die Lehrkraft fragen.",
         "missing_binding": "Moodle hat keine stabile Personen-Kennung mitgeschickt. Bitte den eigenen Projektcode eingeben.",
         "bridge_not_configured": "Der Moodle-Zugang ist auf dem Server nicht eingerichtet. Bitte die Lehrkraft fragen.",
+        "salt_missing": "Der Dienst ist für das laufende Schuljahr noch nicht eingerichtet. Bitte die Lehrkraft fragen.",
     }.get(failure.code, "Der Start konnte nicht geprüft werden.")
     return page("Start nicht möglich", f"<p>{html.escape(text)}</p>", status=failure.status)
