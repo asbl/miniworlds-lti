@@ -6,9 +6,12 @@ import hmac
 import json
 import time
 
+import pytest
+
 from app.assertion import make_assertion
 from app.main import weiter
 from app.pseudonym import binding_key
+from app.verify import LaunchError
 
 
 def gegenseite(secret: str, token: str):
@@ -60,9 +63,23 @@ def test_weiter_link_traegt_die_zusicherung_im_fragment(settings):
     assert claims["l"] == "KODE-1"
 
 
-def test_ohne_link_nur_die_adresse(settings):
+def test_ohne_link_wird_abgewiesen(settings):
     class Probe:
         binding = "9f" * 32
         custom = {}
 
-    assert weiter(Probe(), settings) == "https://editor.opencoding.de/"
+    with pytest.raises(LaunchError) as failure:
+        weiter(Probe(), settings)
+    assert failure.value.code == "missing_link"
+
+
+def test_ohne_bridge_secret_wird_abgewiesen(settings):
+    settings.bridge_secret = ""
+
+    class Probe:
+        binding = "9f" * 32
+        custom = {"link": "KODE-1"}
+
+    with pytest.raises(LaunchError) as failure:
+        weiter(Probe(), settings)
+    assert failure.value.code == "bridge_not_configured"

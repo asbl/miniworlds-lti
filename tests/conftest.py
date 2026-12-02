@@ -53,7 +53,8 @@ def settings(platform_key):
                 deployment_ids=frozenset({DEPLOYMENT}),
             )
         },
-        salts={2026: "salz-2026", 2027: "salz-2027"},
+        # Mehrere Schuljahre, damit die Tests nicht am 31.07. des laufenden Jahres scheitern.
+        salts={year: f"salz-{year}" for year in range(2025, 2041)},
     )
 
 

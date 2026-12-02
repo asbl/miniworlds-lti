@@ -3,3 +3,7 @@ __pycache__/
 *.pyc
 .env
 .pytest_cache/
+lti.env
+lti-platforms.json
+secrets/*
+!secrets/README.md

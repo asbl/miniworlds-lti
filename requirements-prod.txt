@@ -1,0 +1,6 @@
+fastapi
+uvicorn
+PyJWT[crypto]
+cryptography
+httpx
+python-multipart

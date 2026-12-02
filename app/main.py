@@ -113,28 +113,41 @@ def create_app(settings: Settings | None = None, keys=None) -> FastAPI:
             LOG.info("launch refused: code=%s issuer=%s", failure.code, sealed.issuer)
             return _refused(page, failure)
         if launch.mode == LEARNER:
-            return page("Weiter geht es",
-                        f"<p>Der Start ist geprüft. Weiter im Editor:</p>"
-                        f"<p><a href='{html.escape(weiter(launch, settings))}'>{html.escape(settings.editor_url)}</a></p>")
+            try:
+                target = weiter(launch, settings)
+            except LaunchError as failure:
+                LOG.info("launch refused: code=%s issuer=%s", failure.code, launch.issuer)
+                return _refused(page, failure)
+            # Direkt weiterleiten: ein Zwischenschritt „Weiter im Editor“ wäre ein zweiter Klick
+            # und würde die Zusicherung unnötig lange im Browser sichtbar lassen.
+            return RedirectResponse(target, status_code=302, headers=SECURITY_HEADERS)
         if launch.mode == TEACHER:
             return page("Für Lehrkräfte",
                         f"<p>Projekte und Codes entstehen im Lehrerbereich:</p>"
-                        f"<p><a href='{html.escape(settings.backend_url)}/teacher'>{html.escape(settings.backend_url)}</a></p>")
+                        f"<p><a rel='noreferrer' href='{html.escape(settings.backend_url)}/teacher'>{html.escape(settings.backend_url)}</a></p>")
         return page("Ohne Anmeldung gestartet",
                     f"<p>Moodle hat keine Kennung mitgeschickt. Bitte den eigenen Projektcode eingeben:</p>"
-                    f"<p><a href='{html.escape(settings.editor_url)}/?project-code=1'>Editor öffnen</a></p>")
+                    f"<p><a rel='noreferrer' href='{html.escape(settings.editor_url)}/?project-code=1'>Editor öffnen</a></p>")
 
     return app
 
 
 def weiter(launch, settings: Settings) -> str:
-    """Ziel im Editor: mit Zusicherung im Fragment, damit kein Server sie je zu sehen bekommt."""
-    link = launch.custom.get("link")
-    target = f"{settings.editor_url}/"
-    if not link or not launch.binding or not settings.bridge_secret:
-        return target
+    """Ziel im Editor: mit Zusicherung im Fragment, damit kein Server sie je zu sehen bekommt.
+
+    Fehlt etwas, wird der Start abgewiesen. Auf keinen Fall darf daraus ein stiller Sprung
+    in den normalen Editor werden: der würde auf einem Schulrechner das zuletzt benutzte
+    Projekt öffnen, also möglicherweise das eines anderen Kindes.
+    """
+    link = str((launch.custom or {}).get("link") or "").strip()
+    if not link:
+        raise LaunchError(400, "missing_link")
+    if not launch.binding:
+        raise LaunchError(400, "missing_binding")
+    if not settings.bridge_secret:
+        raise LaunchError(503, "bridge_not_configured")
     token = make_assertion(secret=settings.bridge_secret, binding=binding_key(launch.binding), link=link)
-    return f"{target}#lti={quote(token, safe='')}"
+    return f"{settings.editor_url}/#lti={quote(token, safe='')}"
 
 
 def _refused(page, failure: LaunchError) -> Response:
@@ -146,5 +159,8 @@ def _refused(page, failure: LaunchError) -> Response:
         "bad_state": "Der Zustand ist abgelaufen.",
         "unknown_key": "Der Schlüssel der Plattform ist unbekannt.",
         "keys_unreachable": "Die Plattform ist gerade nicht erreichbar.",
+        "missing_link": "In dieser Moodle-Aktivität fehlt der benutzerdefinierte Parameter link=<Projektcode>. Bitte die Lehrkraft fragen.",
+        "missing_binding": "Moodle hat keine stabile Personen-Kennung mitgeschickt. Bitte den eigenen Projektcode eingeben.",
+        "bridge_not_configured": "Der Moodle-Zugang ist auf dem Server nicht eingerichtet. Bitte die Lehrkraft fragen.",
     }.get(failure.code, "Der Start konnte nicht geprüft werden.")
     return page("Start nicht möglich", f"<p>{html.escape(text)}</p>", status=failure.status)

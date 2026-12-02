@@ -1,0 +1,47 @@
+name: miniworlds-lti
+
+services:
+  lti:
+    build: .
+    image: ${LTI_IMAGE:-miniworlds-lti:local}
+    container_name: miniworlds-lti
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 128
+    mem_limit: 256m
+    cpus: 1
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    env_file: [lti.env]
+    environment:
+      LTI_BASE_URL: ${LTI_BASE_URL:-https://lti.opencoding.de}
+      EDITOR_URL: ${EDITOR_URL:-https://editor.opencoding.de}
+      BACKEND_URL: ${BACKEND_URL:-https://backend.editor.opencoding.de}
+    secrets:
+      - lti_tool_key
+      - lti_state_key
+      - lti_bridge_secret
+    networks: [traefik_default]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: traefik_default
+      traefik.http.routers.miniworlds-lti.rule: Host(`lti.opencoding.de`)
+      traefik.http.routers.miniworlds-lti.entrypoints: websecure
+      traefik.http.routers.miniworlds-lti.tls.certresolver: alpnresolver
+      traefik.http.routers.miniworlds-lti.service: miniworlds-lti
+      traefik.http.services.miniworlds-lti.loadbalancer.server.port: "8100"
+
+secrets:
+  lti_tool_key:
+    file: ./secrets/lti_tool_key.pem
+  lti_state_key:
+    file: ./secrets/lti_state_key
+  lti_bridge_secret:
+    file: ./secrets/lti_bridge_secret
+
+networks:
+  traefik_default:
+    external: true
