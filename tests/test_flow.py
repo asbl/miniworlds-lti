@@ -19,7 +19,7 @@ def client(settings, platform_key):
     return TestClient(app)
 
 
-def login(client, **overrides):
+def login(client, *, form=False, **overrides):
     params = {
         "iss": ISSUER,
         "login_hint": "9",
@@ -27,6 +27,8 @@ def login(client, **overrides):
         "client_id": CLIENT_ID,
         "lti_deployment_id": DEPLOYMENT,
     } | overrides
+    if form:
+        return client.post("/lti/login", data=params, follow_redirects=False)
     return client.get("/lti/login", params=params, follow_redirects=False)
 
 
@@ -44,13 +46,17 @@ def test_jwks_nennt_den_schluessel(client, settings):
     assert body["keys"][0]["kid"] == settings.tool_kid and body["keys"][0]["kty"] == "RSA"
 
 
-def test_login_schickt_an_moodle(client):
-    answer = login(client)
-    assert answer.status_code in (302, 307)
+@pytest.mark.parametrize("form", [False, True])
+def test_login_schickt_an_moodle(client, form):
+    hint = '{"cmid":42,"launchid":"ltilaunch42_1"}'
+    answer = login(client, form=form, lti_message_hint=hint)
+    assert answer.status_code == 302
     query = parse_qs(urlsplit(answer.headers["location"]).query)
     assert query["response_mode"] == ["form_post"]
     assert query["redirect_uri"] == [TARGET]
     assert query["scope"] == ["openid"]
+    assert query["login_hint"] == ["9"]
+    assert query["lti_message_hint"] == [hint]
     assert query["state"] and query["nonce"]
     assert "no-referrer" in answer.headers["referrer-policy"]
 
@@ -62,7 +68,7 @@ def test_login_lehnt_fremdes_ziel_ab(client):
 
 
 def test_durchlauf_einer_schuelerin(client, platform_key):
-    query = parse_qs(urlsplit(login(client).headers["location"]).query)
+    query = parse_qs(urlsplit(login(client, form=True).headers["location"]).query)
     token = mint_token(platform_key, nonce=query["nonce"][0])
     answer = start(client, platform_key, token, query["state"][0])
     assert answer.status_code == 302

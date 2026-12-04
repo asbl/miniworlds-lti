@@ -59,14 +59,13 @@ def create_app(settings: Settings | None = None, keys=None) -> FastAPI:
             return JSONResponse({"keys": []}, headers=SECURITY_HEADERS)
         return JSONResponse(public_jwks(private_key, settings.tool_kid), headers=SECURITY_HEADERS)
 
-    @app.get("/lti/login")
-    def login(
-        iss: str = Query(default=""),
-        login_hint: str = Query(default=""),
-        target_link_uri: str = Query(default=""),
-        client_id: str = Query(default=""),
-        lti_deployment_id: str = Query(default=""),
-        lti_message_hint: str = Query(default=""),
+    def initiate_login(
+        iss: str,
+        login_hint: str,
+        target_link_uri: str,
+        client_id: str,
+        lti_deployment_id: str,
+        lti_message_hint: str,
     ) -> Response:
         platform = settings.platform(iss)
         if platform is None:
@@ -99,6 +98,28 @@ def create_app(settings: Settings | None = None, keys=None) -> FastAPI:
             "lti_message_hint": lti_message_hint,
         })
         return RedirectResponse(f"{platform.auth_login_url}?{query}", status_code=302, headers=SECURITY_HEADERS)
+
+    @app.get("/lti/login")
+    def login_query(
+        iss: str = Query(default=""),
+        login_hint: str = Query(default=""),
+        target_link_uri: str = Query(default=""),
+        client_id: str = Query(default=""),
+        lti_deployment_id: str = Query(default=""),
+        lti_message_hint: str = Query(default=""),
+    ) -> Response:
+        return initiate_login(iss, login_hint, target_link_uri, client_id, lti_deployment_id, lti_message_hint)
+
+    @app.post("/lti/login")
+    def login_form(
+        iss: str = Form(default=""),
+        login_hint: str = Form(default=""),
+        target_link_uri: str = Form(default=""),
+        client_id: str = Form(default=""),
+        lti_deployment_id: str = Form(default=""),
+        lti_message_hint: str = Form(default=""),
+    ) -> Response:
+        return initiate_login(iss, login_hint, target_link_uri, client_id, lti_deployment_id, lti_message_hint)
 
     @app.post("/lti/launch")
     async def launch(id_token: str = Form(default=""), state: str = Form(default=""),
