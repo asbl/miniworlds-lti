@@ -41,7 +41,7 @@ class Settings:
     platforms: dict[str, Platform] = field(default_factory=dict)
     salts: dict[int, str] = field(default_factory=dict)
     state_ttl_seconds: int = 300
-    clock_skew_seconds: int = 300
+    clock_skew_seconds: int = 60
     jwks_ttl_seconds: int = 600
 
     def platform(self, issuer: str) -> Platform | None:
@@ -76,6 +76,14 @@ class Settings:
             raise ValueError(f"Kein Schuljahressalz gefunden ({SALT_PREFIX}<jahr>).")
         if any(value == "BITTE_ERSETZEN" for value in self.salts.values()):
             raise ValueError("LTI_SALT_<jahr> ist noch der Platzhalter aus lti.env.example.")
+        # Das Jahr wechselt am 31.07. Fehlt dann das neue Salz, gibt es kein Pseudonym mehr — das soll
+        # beim Start auffallen und nicht beim ersten Launch einer Klasse.
+        year = self.school_year()
+        if year not in self.salts:
+            raise ValueError(
+                f"{SALT_PREFIX}{year} fehlt. Ohne das Salz des laufenden Schuljahres ({year}) "
+                "entsteht kein Pseudonym; ältere Salze bleiben für ihre Projekte nötig."
+            )
         for url in (self.base_url, self.editor_url, self.backend_url):
             _require_https(url)
         for issuer, platform in self.platforms.items():
@@ -173,7 +181,7 @@ def load_settings(environ: dict[str, str] | None = None) -> Settings:
         platforms=platforms,
         salts=parse_salts(env),
         state_ttl_seconds=int(env.get("LTI_STATE_TTL_SECONDS", "300")),
-        clock_skew_seconds=int(env.get("LTI_CLOCK_SKEW_SECONDS", "300")),
+        clock_skew_seconds=int(env.get("LTI_CLOCK_SKEW_SECONDS", "60")),
         jwks_ttl_seconds=int(env.get("LTI_JWKS_TTL_SECONDS", "600")),
     )
     settings.validate()

@@ -92,3 +92,18 @@ def test_ohne_salz_des_jahres_kommt_ein_fehler(settings):
     thin = Settings(state_key=settings.state_key, salts={2020: "alt"})
     with pytest.raises(ValueError):
         thin.salt(datetime(2026, 11, 28, tzinfo=timezone.utc))
+
+
+async def test_fehlendes_salz_des_jahres_wird_zur_absage(platform_key, settings, keys):
+    """Wechselt das Jahr zur Laufzeit, gibt es eine Absage statt eines Absturzes mit `500`."""
+    settings.salts = {2020: "veraltet"}
+    with pytest.raises(LaunchError) as failure:
+        await starten(platform_key, settings, keys)
+    assert failure.value.status == 503 and failure.value.code == "salt_missing"
+
+
+async def test_gerade_abgelaufenes_token_wird_abgelehnt(platform_key, settings, keys):
+    """Die Uhrentoleranz ist klein: zwei Minuten abgelaufen heißt abgelehnt, nicht „noch gültig“."""
+    with pytest.raises(LaunchError) as failure:
+        await starten(platform_key, settings, keys, minutes=-2)
+    assert failure.value.status == 401 and failure.value.code == "bad_token"

@@ -16,7 +16,7 @@ from .config import Settings, load_settings
 from .pseudonym import binding_key
 from .keys import load_private_key, public_jwks
 from .state import open_sealed, seal
-from .verify import LEARNER, LaunchError, JwksCache, StaticKeys, verify_launch
+from .verify import LEARNER, TEACHER, JwksCache, LaunchError, verify_launch
 
 LOG = logging.getLogger("miniworlds-lti")
 
@@ -33,7 +33,9 @@ def create_app(settings: Settings | None = None, keys=None) -> FastAPI:
     app = FastAPI(title="miniworlds lti", docs_url=None, redoc_url=None)
     app.state.settings = settings
     private_key = load_private_key(settings.tool_key_pem) if settings.tool_key_pem.strip() else None
-    app.state.keys = keys or (StaticKeys(private_key.public_key()) if private_key else JwksCache(settings.jwks_ttl_seconds))
+    # Der eigene Schlüssel signiert nichts, er wird nur unter `/jwks` veröffentlicht. Geprüft wird
+    # immer gegen die Schlüssel der Plattform — auch wenn `LTI_TOOL_KEY` gesetzt ist.
+    app.state.keys = keys or JwksCache(settings.jwks_ttl_seconds)
 
     def page(title: str, body: str, status: int = 200) -> Response:
         markup = (
@@ -57,14 +59,13 @@ def create_app(settings: Settings | None = None, keys=None) -> FastAPI:
             return JSONResponse({"keys": []}, headers=SECURITY_HEADERS)
         return JSONResponse(public_jwks(private_key, settings.tool_kid), headers=SECURITY_HEADERS)
 
-    @app.get("/lti/login")
-    def login(
-        iss: str = Query(default=""),
-        login_hint: str = Query(default=""),
-        target_link_uri: str = Query(default=""),
-        client_id: str = Query(default=""),
-        lti_deployment_id: str = Query(default=""),
-        lti_message_hint: str = Query(default=""),
+    def initiate_login(
+        iss: str,
+        login_hint: str,
+        target_link_uri: str,
+        client_id: str,
+        lti_deployment_id: str,
+        lti_message_hint: str,
     ) -> Response:
         platform = settings.platform(iss)
         if platform is None:
@@ -97,6 +98,28 @@ def create_app(settings: Settings | None = None, keys=None) -> FastAPI:
             "lti_message_hint": lti_message_hint,
         })
         return RedirectResponse(f"{platform.auth_login_url}?{query}", status_code=302, headers=SECURITY_HEADERS)
+
+    @app.get("/lti/login")
+    def login_query(
+        iss: str = Query(default=""),
+        login_hint: str = Query(default=""),
+        target_link_uri: str = Query(default=""),
+        client_id: str = Query(default=""),
+        lti_deployment_id: str = Query(default=""),
+        lti_message_hint: str = Query(default=""),
+    ) -> Response:
+        return initiate_login(iss, login_hint, target_link_uri, client_id, lti_deployment_id, lti_message_hint)
+
+    @app.post("/lti/login")
+    def login_form(
+        iss: str = Form(default=""),
+        login_hint: str = Form(default=""),
+        target_link_uri: str = Form(default=""),
+        client_id: str = Form(default=""),
+        lti_deployment_id: str = Form(default=""),
+        lti_message_hint: str = Form(default=""),
+    ) -> Response:
+        return initiate_login(iss, login_hint, target_link_uri, client_id, lti_deployment_id, lti_message_hint)
 
     @app.post("/lti/launch")
     async def launch(id_token: str = Form(default=""), state: str = Form(default=""),
@@ -162,5 +185,6 @@ def _refused(page, failure: LaunchError) -> Response:
         "missing_link": "In dieser Moodle-Aktivität fehlt der benutzerdefinierte Parameter link=<Projektcode>. Bitte die Lehrkraft fragen.",
         "missing_binding": "Moodle hat keine stabile Personen-Kennung mitgeschickt. Bitte den eigenen Projektcode eingeben.",
         "bridge_not_configured": "Der Moodle-Zugang ist auf dem Server nicht eingerichtet. Bitte die Lehrkraft fragen.",
+        "salt_missing": "Der Dienst ist für das laufende Schuljahr noch nicht eingerichtet. Bitte die Lehrkraft fragen.",
     }.get(failure.code, "Der Start konnte nicht geprüft werden.")
     return page("Start nicht möglich", f"<p>{html.escape(text)}</p>", status=failure.status)

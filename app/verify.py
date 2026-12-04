@@ -151,8 +151,12 @@ async def verify_launch(*, id_token: str, state: SealedState, settings: Settings
     resource_link = claims.get(CLAIM_RESOURCE_LINK) or {}
     binding = None
     if mode == LEARNER:
+        try:
+            salt = settings.salt()
+        except ValueError:  # Schuljahreswechsel ohne neues Salz: Absage statt Absturz
+            raise LaunchError(503, "salt_missing") from None
         binding = pseudonym(
-            salt=settings.salt(),
+            salt=salt,
             issuer=platform.issuer,
             deployment_id=deployment_id,
             context_id=str(context.get("id") or ""),
