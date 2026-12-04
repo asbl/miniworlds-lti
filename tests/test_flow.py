@@ -46,6 +46,15 @@ def test_jwks_nennt_den_schluessel(client, settings):
     assert body["keys"][0]["kid"] == settings.tool_kid and body["keys"][0]["kty"] == "RSA"
 
 
+def test_compatibility_manifest(client):
+    answer = client.get("/compatibility.json")
+    assert answer.status_code == 200 and answer.headers["cache-control"] == "no-store"
+    body = answer.json()
+    assert body["component"] == "miniworlds-lti"
+    assert "lti-bind" in body["requires"]["capabilities"]
+    assert body["peer"]["repository"] == "asbl/miniworlds-editor-backend"
+
+
 @pytest.mark.parametrize("form", [False, True])
 def test_login_schickt_an_moodle(client, form):
     hint = '{"cmid":42,"launchid":"ltilaunch42_1"}'

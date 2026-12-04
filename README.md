@@ -121,6 +121,7 @@ docker compose up -d --build
 docker compose logs -f
 curl https://lti.opencoding.de/health   # {"ok":true,"stores":"none",...}
 curl https://lti.opencoding.de/jwks     # ein RSA-Key mit kid
+curl https://lti.opencoding.de/compatibility.json   # Manifest für den Cross-Repo-Check (braucht Backend-Funktion „lti-bind“)
 ```
 
 Das Image läuft ohne Volume, mit `read_only`, ohne zusätzliche Capabilities und ohne

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import html
+import json
 import logging
 import secrets
 from datetime import datetime, timezone
+from pathlib import Path
 from urllib.parse import quote, urlencode
 
 from fastapi import FastAPI, Form, HTTPException, Query, Response
@@ -19,6 +21,9 @@ from .state import open_sealed, seal
 from .verify import LEARNER, TEACHER, JwksCache, LaunchError, verify_launch
 
 LOG = logging.getLogger("miniworlds-lti")
+
+# Manifest für den Cross-Repo-Kompatibilitätscheck (scripts/check_compatibility.py im Editor-Repository).
+MANIFEST = json.loads((Path(__file__).resolve().parent / "compatibility.json").read_text())
 
 SECURITY_HEADERS = {
     "Referrer-Policy": "no-referrer",
@@ -58,6 +63,10 @@ def create_app(settings: Settings | None = None, keys=None) -> FastAPI:
         if private_key is None:
             return JSONResponse({"keys": []}, headers=SECURITY_HEADERS)
         return JSONResponse(public_jwks(private_key, settings.tool_kid), headers=SECURITY_HEADERS)
+
+    @app.get("/compatibility.json")
+    def compatibility() -> JSONResponse:
+        return JSONResponse(MANIFEST, headers=SECURITY_HEADERS)
 
     def initiate_login(
         iss: str,
